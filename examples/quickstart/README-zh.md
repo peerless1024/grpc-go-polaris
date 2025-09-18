@@ -23,54 +23,20 @@ global:
       - ${ip}:${port}
 ```
 
-## 如何构建
-
-依赖 go mod 进行构建。
-
-构建 provider：
-
-```shell
-cd provider
-go build -o provider
-```
-
-构建 consumer：
-
-```shellq
-cd consumer
-go build -o consumer
-```
-
 ## 启动样例
 
 ### 启动Provider
 
-go mod 编译打包：
-
 ```shell
 cd provider
-go build -o provider
-```
-
-然后运行生成的二进制文件：
-
-```shell
-./provider
+make run
 ```
 
 ### 启动Consumer
 
-go mod 编译打包：
-
 ```shell
 cd consumer
-go build -o consumer
-```
-
-然后运行生成的二进制文件：
-
-```shell
-./consumer
+make run
 ```
 
 ### 验证

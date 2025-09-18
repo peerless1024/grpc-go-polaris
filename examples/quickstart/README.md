@@ -23,50 +23,20 @@ global:
     - ${ip}:${port}
 ```
 
-## How to build
-
-Build provider with go mod:
-
-```shell
-cd provider
-go build -o provider
-```
-
-Build consumer with go mod:
-
-```shellq
-cd consumer
-go build -o consumer
-```
-
 ## Start application
 
 ### Start Provider
 
-go mod compile and build:
 ```shell
 cd provider
-go build -o provider
-```
-
-run binary executable：
-
-```shell
-./provider
+make run
 ```
 
 ### Start Consumer
 
-go mod compile and build:
 ```shell
 cd consumer
-go build -o consumer
-```
-
-run binary executable：
-
-```shell
-./consumer
+make run
 ```
 
 ### Verify

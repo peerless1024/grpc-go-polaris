@@ -23,57 +23,38 @@ global:
       - ${ip}:${port}
 ```
 
-## 如何构建
-
-依赖 go mod 进行构建。
-
-构建 provider：
-
-```shell
-cd provider
-go build -o provider
-```
-
-构建 consumer：
-
-```shellq
-cd consumer
-go build -o consumer
-```
-
 ## 启动样例
 
 ### 启动Provider
 
-go mod 编译打包：
+- go mod 编译打包：
 
 ```shell
 cd provider
-go build -o provider
+make build
 ```
+- 打开三个终端,启动3个provider
 
-然后运行生成的二进制文件：
-
+终端1
 ```shell
-./provider --port="20000" --labels="env=dev" > provider-20000.log 2>&1 &
-./provider --port="20001" --labels="env=pre" > provider-20001.log 2>&1 &
-./provider --port="20002" --labels="env=prod" > provider-20002.log 2>&1 &
+./bin --port="20000" --labels="env=dev"
+```
+终端2
+```shell
+./bin --port="20001" --labels="env=pre"
+```
+终端3
+```shell
+./bin --port="20002" --labels="env=prod"
 ```
 
 ### 启动Consumer
 
-go mod 编译打包：
-
 ```shell
 cd consumer
-go build -o consumer
+make run
 ```
 
-然后运行生成的二进制文件：
-
-```shell
-./consumer
-```
 
 ### 验证
 
@@ -81,12 +62,28 @@ go build -o consumer
 
 登录polaris控制台，可以看到 RouteEchoServerGRPC 服务下存在对应的 provider 实例。
 
+- 创建路由规则
+请求头 uid=user123,路由到实例标签为env=dev的实例上
+
 #### HTTP调用
 
-执行http调用，其中`${app.port}`替换为consumer的监听端口（默认为16011）。
+执行http调用，其中`${app.port}`替换为consumer的监听端口（默认为18081）。
 
+- 命中规则的请求
 ```shell
-curl -H 'uid: 1' -L -X GET 'http://localhost:${app.port}/echo?value=hello_world''
+❯ curl -H "uid:user123" "http://127.0.0.1:18081?value=test&count=3"
+
+echo: test, from env=dev (port: 20000)
+echo: test, from env=dev (port: 20000)
+echo: test, from env=dev (port: 20000)
 ```
 
-预期返回值：`echo: hello_world, from: env:dev`
+- 未命中规则的请求:
+```shell
+❯ curl "http://127.0.0.1:18081?value=hello&count=5"                    
+echo: hello, from env=prod (port: 20002)
+echo: hello, from env=prod (port: 20002)
+echo: hello, from env=pre (port: 20001)
+echo: hello, from env=dev (port: 20000)
+echo: hello, from env=dev (port: 20000)
+```

@@ -5,3 +5,7 @@ polaris/
 style_tool/
 goimports-reviser
 *.log
+
+/examples/**/polaris
+/examples/**/logs
+/examples/**/bin

@@ -19,6 +19,7 @@ package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"log"
 	"net"
@@ -31,42 +32,73 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 
 	_ "github.com/polarismesh/grpc-go-polaris"
-	polaris "github.com/polarismesh/grpc-go-polaris"
+	grpcpolaris "github.com/polarismesh/grpc-go-polaris"
 	"github.com/polarismesh/grpc-go-polaris/examples/common/pb"
 )
 
+var (
+	namespace     string
+	service       string
+	calleeService string
+)
+
+func initArgs() {
+	flag.StringVar(&namespace, "namespace", "default", "service namespace")
+	flag.StringVar(&service, "service", "RateLimitEchoConsumerGRPC", "service name")
+	flag.StringVar(&calleeService, "calleeService", "RateLimitEchoServerGRPC", "被调用服务的名称")
+}
+
 const (
-	listenPort   = 0
+	listenPort   = 19080
 	defaultCount = 20
 )
 
 func main() {
+	log.SetFlags(log.LstdFlags | log.Lshortfile)
+
+	initArgs()
+	flag.Parse()
+
+	if len(namespace) == 0 || len(service) == 0 || len(calleeService) == 0 {
+		log.Fatalf("namespace, service 和 calleeService 参数是必需的")
+	}
+
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	conn, err := polaris.DialContext(ctx, "polaris://RateLimitEchoServerGRPC",
-		polaris.WithGRPCDialOptions(grpc.WithTransportCredentials(insecure.NewCredentials())),
-		polaris.WithSrcService("RateLimitEchoConsumerGRPC"),
+
+	polarisTarget := fmt.Sprintf("polaris://%s", calleeService)
+
+	conn, err := grpcpolaris.DialContext(ctx, polarisTarget,
+		grpcpolaris.WithClientNamespace(namespace),
+		grpcpolaris.WithGRPCDialOptions(grpc.WithTransportCredentials(insecure.NewCredentials())),
+		grpcpolaris.WithSrcService(service),
 	)
 	if err != nil {
-		log.Fatal(err)
+		log.Fatalf("建立gRPC连接失败: %v", err)
 	}
 	defer conn.Close()
 
 	address := fmt.Sprintf("0.0.0.0:%d", listenPort)
+
 	listen, err := net.Listen("tcp", address)
 	if err != nil {
-		log.Fatalf("Failed to listen addr %s: %v", address, err)
+		log.Fatalf("HTTP监听失败 %s: %v", address, err)
 	}
+
 	listenAddr := listen.Addr().String()
-	fmt.Printf("listen address is %s\n", listenAddr)
 
 	echoClient := pb.NewEchoServerClient(conn)
 	echoHandler := &EchoHandler{
 		echoClient: echoClient,
 		ctx:        ctx,
 	}
+
+	// 启动时只打印一条关键信息
+	log.Printf("服务启动成功 | 监听地址: %s | 目标服务: %s | 测试: curl 'http://%s?value=test&count=5'",
+		listenAddr, calleeService, listenAddr)
+
 	if err := http.Serve(listen, echoHandler); nil != err {
-		log.Fatal(err)
+		log.Fatalf("HTTP服务运行错误: %v", err)
 	}
 }
 
@@ -78,46 +110,58 @@ type EchoHandler struct {
 }
 
 func (s *EchoHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	startTime := time.Now()
+
 	err := r.ParseForm()
 	if nil != err {
-		log.Printf("fail to parse request form: %v\n", err)
 		w.WriteHeader(500)
 		_, _ = w.Write([]byte(err.Error()))
 		return
 	}
+
 	values := r.Form["value"]
-	log.Printf("receive value is %s\n", values)
 	var value string
 	if len(values) > 0 {
 		value = values[0]
 	}
 
 	counts := r.Form["count"]
-	log.Printf("receive count is %s\n", counts)
 	count := defaultCount
 	if len(counts) > 0 {
 		v, err := strconv.Atoi(counts[0])
-		if nil != err {
-			log.Printf("parse count value %s into int fail, err: %s", counts[0], err)
-		}
-		if v > 0 {
+		if nil == err && v > 0 {
 			count = v
 		}
 	}
+
 	builder := strings.Builder{}
+	successCount := 0
+	errorCount := 0
+
 	for i := 0; i < count; i++ {
 		resp, err := s.echoClient.Echo(s.ctx, &pb.EchoRequest{Value: value})
-		log.Printf("%d, send message %s, resp (%v), err(%v)\n", i, value, resp, err)
+
 		if nil != err {
-			builder.Write([]byte(err.Error()))
-			builder.WriteByte('\n')
+			errorCount++
+			builder.Write([]byte(fmt.Sprintf("第%d次调用失败: %s\n", i+1, err.Error())))
 			continue
 		}
-		builder.Write([]byte(resp.GetValue()))
+
+		successCount++
+		responseValue := resp.GetValue()
+		builder.Write([]byte(responseValue))
 		builder.WriteByte('\n')
 	}
-	w.WriteHeader(200)
-	_, _ = w.Write([]byte(builder.String()))
-	time.Sleep(100 * time.Millisecond)
 
+	totalDuration := time.Since(startTime)
+
+	w.WriteHeader(200)
+	responseBody := builder.String()
+	_, _ = w.Write([]byte(responseBody))
+
+	// 精简为一条压测日志
+	log.Printf("[PERF] %s %s | count=%d success=%d fail=%d duration=%v client=%s",
+		r.Method, r.URL.Path, count, successCount, errorCount, totalDuration, r.RemoteAddr)
+
+	time.Sleep(100 * time.Millisecond)
 }

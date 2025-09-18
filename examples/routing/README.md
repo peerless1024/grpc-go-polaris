@@ -1,87 +1,91 @@
-# gRPC-Go-Polaris Routing example
+# gRPC-Go-Polaris Dynamic Routing Quick Start
 
 English | [简体中文](./README-zh.md)
 
-Provide consumer and provider applications which based on gRPC framework, to show how to make gRPC application access polaris rapidly.
+Provide consumer and provider applications based on gRPC framework, demonstrating how gRPC applications can integrate with Polaris dynamic routing.
 
-## Content
+## Directory Structure
 
-- provider: gRPC server application, demo service register, deregister, heartbeat.
-- consumer: gRPC client application, demo service discovery, load balance and route.
+- provider: gRPC server example, demonstrating service registration, deregistration, and heartbeat reporting.
+- consumer: gRPC client example, demonstrating service discovery, load balancing, dynamic routing, and service invocation.
 
-## Instruction
+## Usage Instructions
 
 ### Configuration
 
-Modify ```polaris.yaml``` in ```provider``` and ```consumer```, which is showed as below:
-besides, ```${ip}``` and ```${port}``` is the address of polaris server.
+Modify ```polaris.yaml``` in both ```provider``` and ```consumer``` projects. The configuration should be as follows:
+Where ```${ip}``` and ```${port}``` are the IP address and port of the Polaris backend service.
 
 ```yaml
 global:
   serverConnector:
     addresses:
-    - ${ip}:${port}
+      - ${ip}:${port}
 ```
 
-## How to build
-
-Build provider with go mod:
-
-```shell
-cd provider
-go build -o provider
-```
-
-Build consumer with go mod:
-
-```shellq
-cd consumer
-go build -o consumer
-```
-
-## Start application
+## Start Examples
 
 ### Start Provider
 
-go mod compile and build:
+- Compile and build with go mod:
+
 ```shell
 cd provider
-go build -o provider
+make build
 ```
 
-run binary executable：
+- Open three terminals and start 3 providers
 
+Terminal 1:
 ```shell
-./provider --port="20000" --labels="env=dev" > provider-20000.log 2>&1 &
-./provider --port="20001" --labels="env=pre" > provider-20001.log 2>&1 &
-./provider --port="20002" --labels="env=prod" > provider-20002.log 2>&1 &
+./bin --port="20000" --labels="env=dev"
+```
+
+Terminal 2:
+```shell
+./bin --port="20001" --labels="env=pre"
+```
+
+Terminal 3:
+```shell
+./bin --port="20002" --labels="env=prod"
 ```
 
 ### Start Consumer
 
-go mod compile and build:
 ```shell
 cd consumer
-go build -o consumer
+make run
 ```
 
-run binary executable：
+### Verification
 
+#### Console Verification
+
+Login to the Polaris console and check that the corresponding provider instances exist under the RouteEchoServerGRPC service.
+
+- Create routing rules
+Request header uid=user123, route to instances with label env=dev
+
+#### HTTP Invocation
+
+Execute HTTP calls, where `${app.port}` should be replaced with the consumer's listening port (default is 18081).
+
+- Requests that match the rule:
 ```shell
-./consumer
+❯ curl -H "uid:user123" "http://127.0.0.1:18081?value=test&count=3"
+
+echo: test, from env=dev (port: 20000)
+echo: test, from env=dev (port: 20000)
+echo: test, from env=dev (port: 20000)
 ```
 
-### Verify
-
-#### Check polaris console
-
-Login into polaris console, and check the instances in Service `RouteEchoServerGRPC`.
-
-#### Invoke by http call
-
-Invoke http call，replace `${app.port}` to the consumer port (16011 by default).
+- Requests that don't match the rule:
 ```shell
-curl -H 'uid: 1' -L -X GET 'http://localhost:47080/echo?value=hello_world''
+❯ curl "http://127.0.0.1:18081?value=hello&count=5"                    
+echo: hello, from env=prod (port: 20002)
+echo: hello, from env=prod (port: 20002)
+echo: hello, from env=pre (port: 20001)
+echo: hello, from env=dev (port: 20000)
+echo: hello, from env=dev (port: 20000)
 ```
-
-expect：`echo: hello_world, from: env:dev`
