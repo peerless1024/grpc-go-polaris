@@ -1,6 +1,6 @@
 module polarismesh/grpc-go-polaris/examples/ratelimit/provider
 
-go 1.24.6
+go 1.24
 
 require github.com/polarismesh/grpc-go-polaris v1.13.1
 
