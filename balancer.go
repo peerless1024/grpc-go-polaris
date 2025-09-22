@@ -162,6 +162,21 @@ func (p *polarisNamingBalancer) Close() {
 
 }
 
+// ExitIdle instructs the balancer to exit idle mode.
+// This method is called when the balancer should attempt to connect to
+// all idle SubConns.
+func (p *polarisNamingBalancer) ExitIdle() {
+	p.rwMutex.Lock()
+	defer p.rwMutex.Unlock()
+
+	// Connect all idle subConns
+	for _, sc := range p.subConns {
+		if state, ok := p.scStates[sc]; ok && state == connectivity.Idle {
+			sc.Connect()
+		}
+	}
+}
+
 func buildAddressKey(addr resolver.Address) string {
 	return fmt.Sprintf("%s", addr.Addr)
 }
