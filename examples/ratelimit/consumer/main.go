@@ -30,6 +30,7 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/metadata"
 
 	_ "github.com/polarismesh/grpc-go-polaris"
 	grpcpolaris "github.com/polarismesh/grpc-go-polaris"
@@ -111,6 +112,7 @@ type EchoHandler struct {
 
 func (s *EchoHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	startTime := time.Now()
+	requestID := fmt.Sprintf("%d", startTime.UnixNano())
 
 	err := r.ParseForm()
 	if nil != err {
@@ -138,8 +140,37 @@ func (s *EchoHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	successCount := 0
 	errorCount := 0
 
+	// 处理请求头中的元数据
+	var md metadata.MD
+	uid := r.Header.Get("uid")
+	if len(uid) > 0 {
+		md = metadata.Pairs("uid", uid)
+		log.Printf("[REQUEST] [%s] 检测到用户ID: %s", requestID, uid)
+	}
+
+	// 添加其他可能的路由标签
+	if userType := r.Header.Get("user-type"); userType != "" {
+		if md == nil {
+			md = metadata.Pairs("user-type", userType)
+		} else {
+			md = metadata.Join(md, metadata.Pairs("user-type", userType))
+		}
+		log.Printf("[REQUEST] [%s] 检测到用户类型: %s", requestID, userType)
+	}
+
+	if region := r.Header.Get("region"); region != "" {
+		if md == nil {
+			md = metadata.Pairs("region", region)
+		} else {
+			md = metadata.Join(md, metadata.Pairs("region", region))
+		}
+		log.Printf("[REQUEST] [%s] 检测到地区: %s", requestID, region)
+	}
+
+	ctx := metadata.NewOutgoingContext(s.ctx, md)
+
 	for i := 0; i < count; i++ {
-		resp, err := s.echoClient.Echo(s.ctx, &pb.EchoRequest{Value: value})
+		resp, err := s.echoClient.Echo(ctx, &pb.EchoRequest{Value: value})
 
 		if nil != err {
 			errorCount++
