@@ -137,7 +137,7 @@ func main() {
 		signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
 		sig := <-sigChan
 		log.Printf("[SHUTDOWN] 收到信号 %v, 开始优雅关闭...", sig)
-		srv.GracefulStop()
+		srv.Stop()
 		log.Println("[SHUTDOWN] 服务已优雅关闭")
 		os.Exit(0)
 	}()

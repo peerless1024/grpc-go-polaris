@@ -23,7 +23,10 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/polarismesh/polaris-go"
@@ -129,6 +132,17 @@ func main() {
 		actualPort: listen.Addr().(*net.TCPAddr).Port,
 	})
 	log.Printf("[STARTUP] Successfully registered EchoServer service")
+
+	// 设置优雅关闭
+	go func() {
+		sigChan := make(chan os.Signal, 1)
+		signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
+		sig := <-sigChan
+		log.Printf("[SHUTDOWN] 收到信号 %v, 开始优雅关闭...", sig)
+		srv.Stop()
+		log.Println("[SHUTDOWN] 服务已优雅关闭")
+		os.Exit(0)
+	}()
 
 	// 启动服务
 	log.Printf("[STARTUP] Starting gRPC server, ready to accept requests...")
